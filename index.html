@@ -15,14 +15,15 @@
 <script>
 'use strict';
 // ===== Árvore de Natal em código — versão original =====
-// Linha do tempo: estrela (0-1s) -> árvore se forma (1-6s) -> presentes (5,5-7,5s)
-// -> guirlandas (7-9,5s) -> enfeites (8,5-10,5s) -> FELIZ NATAL (10,5-12,5s) -> brilho final.
+// Linha do tempo: árvore se forma (1-6s) -> presentes (5,5-7,5s)
+// -> guirlandas/pisca-pisca (7-9,5s) -> enfeites (8,5-10,5s)
+// -> estrela surge por último (10,4-12,2s) -> FELIZ NATAL (11,4-13,4s) -> brilho final.
 const canvas = document.getElementById('c');
 const ctx = canvas.getContext('2d');
 const reduzido = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 let W=0,H=0,DPR=1,bg=null;
-let tree=[],ornaments=[],garland=[],lights=[],snow=[],stars=[],sparkles=[],details=[];
+let tree=[],ornaments=[],garland=[],lights=[],snow=[],stars=[],sparkles=[],details=[],starDust=[];
 const rand=(a,b)=>a+Math.random()*(b-a);
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const lerp=(a,b,t)=>a+(b-a)*t;
@@ -111,6 +112,35 @@ function build(){
     const y=rand(g.top+H*0.09,g.base-H*0.05), hw=treeHalf(y,g)*0.82;
     details.push({tipo:i%2?'sino':'bengala',x:g.cx+rand(-hw,hw),y:y,
       s:rand(7,11),delay:9+rand(0,1.6),tw:rand(0,Math.PI*2)});
+  }
+  // --- poeira dourada da estrela: só converge no final, como toque final ---
+  starDust=[];
+  const starCx=g.cx, starCy=g.top-H*0.018, starR=Math.min(W,H)*0.075;
+  const verts=[];
+  for(let i=0;i<10;i++){
+    const rad=i%2? starR*0.45:starR, a=i*Math.PI/5-Math.PI/2;
+    verts.push([starCx+Math.cos(a)*rad,starCy+Math.sin(a)*rad]);
+  }
+  const dentroEstrela=(x,y)=>{
+    let dentro=false;
+    for(let i=0,j=9;i<10;j=i++){
+      const [xi,yi]=verts[i],[xj,yj]=verts[j];
+      if(((yi>y)!==(yj>y)) && x<(xj-xi)*(y-yi)/(yj-yi)+xi) dentro=!dentro;
+    }
+    return dentro;
+  };
+  const golds=['#b57f14','#e8a91c','#ffd34d','#ffe9a3','#fff6c8'];
+  let guardStar=0;
+  while(starDust.length<520 && guardStar++<20000){
+    const x=rand(starCx-starR,starCx+starR), y=rand(starCy-starR,starCy+starR);
+    if(!dentroEstrela(x,y)) continue;
+    const ang=rand(0,Math.PI*2), dist=rand(starR*1.6,Math.min(W,H)*0.34);
+    starDust.push({
+      tx:x,ty:y,
+      sx:starCx+Math.cos(ang)*dist, sy:starCy+Math.sin(ang)*dist*0.72-rand(0,H*0.05),
+      delay:10.4+rand(0,0.75), size:rand(1.8,4.0),
+      color:golds[Math.floor(rand(0,golds.length))], tw:rand(0,Math.PI*2)
+    });
   }
   // --- fundo estrelado + neve + faíscas ---
   stars=Array.from({length:170},()=>({x:rand(0,W),y:rand(0,H*0.85),r:rand(0.6,1.9),tw:rand(0,6.3)}));
@@ -246,13 +276,38 @@ function bengalinha(d,t){
 function luaETreno(t){
   // lua crescente discreta no canto + trenózinho cruzando devagar
   const mx=W*0.85,my=H*0.085,mr=Math.min(W,H)*0.045;
-  const halo=ctx.createRadialGradient(mx,my,2,mx,my,mr*3);
-  halo.addColorStop(0,'rgba(220,235,255,0.35)'); halo.addColorStop(1,'rgba(220,235,255,0)');
-  ctx.fillStyle=halo; ctx.beginPath(); ctx.arc(mx,my,mr*3,0,Math.PI*2); ctx.fill();
-  ctx.fillStyle='#f4f8ff';
+  const pulso=0.92+0.08*Math.sin(t*0.9);
+  const halo=ctx.createRadialGradient(mx,my,2,mx,my,mr*3.4*pulso);
+  halo.addColorStop(0,'rgba(220,235,255,0.38)');
+  halo.addColorStop(0.45,'rgba(170,205,255,0.16)');
+  halo.addColorStop(1,'rgba(220,235,255,0)');
+  ctx.fillStyle=halo; ctx.beginPath(); ctx.arc(mx,my,mr*3.4*pulso,0,Math.PI*2); ctx.fill();
+  // corpo da lua com luz suave (claro na borda esquerda, sombra azulada dentro)
+  const corpo=ctx.createRadialGradient(mx-mr*0.55,my-mr*0.35,mr*0.1,mx,my,mr*1.25);
+  corpo.addColorStop(0,'#ffffff'); corpo.addColorStop(0.55,'#eaf2ff'); corpo.addColorStop(1,'#b9cdec');
+  ctx.fillStyle=corpo;
   ctx.beginPath(); ctx.arc(mx,my,mr,0,Math.PI*2); ctx.fill();
+  // crateras discretas, só na parte iluminada
+  const crateras=[[-0.52,-0.38,0.16],[-0.66,0.05,0.12],[-0.42,0.38,0.14],[-0.72,-0.55,0.09],[-0.30,-0.08,0.08]];
+  for(const [dx,dy,rr] of crateras){
+    ctx.fillStyle='rgba(150,175,215,0.45)';
+    ctx.beginPath(); ctx.arc(mx+dx*mr,my+dy*mr,rr*mr,0,Math.PI*2); ctx.fill();
+    ctx.strokeStyle='rgba(255,255,255,0.55)'; ctx.lineWidth=Math.max(1,mr*0.035);
+    ctx.beginPath(); ctx.arc(mx+dx*mr,my+dy*mr,rr*mr,Math.PI*0.9,Math.PI*1.65); ctx.stroke();
+  }
+  // recorte que forma a crescente, com contorno luminoso na borda interna
   ctx.fillStyle='#030914';
   ctx.beginPath(); ctx.arc(mx+mr*0.45,my-mr*0.22,mr*0.86,0,Math.PI*2); ctx.fill();
+  ctx.strokeStyle='rgba(210,230,255,0.65)'; ctx.lineWidth=Math.max(1.2,mr*0.05);
+  ctx.beginPath(); ctx.arc(mx+mr*0.45,my-mr*0.22,mr*0.86,Math.PI*0.62,Math.PI*1.48); ctx.stroke();
+  ctx.strokeStyle='rgba(255,255,255,0.85)'; ctx.lineWidth=Math.max(1.2,mr*0.045);
+  ctx.beginPath(); ctx.arc(mx,my,mr,Math.PI*0.58,Math.PI*1.52); ctx.stroke();
+  // brilhinho de estrela encostado na ponta de cima da lua
+  const tw=0.55+0.45*Math.sin(t*2.1);
+  ctx.globalAlpha=tw; ctx.fillStyle='#fff6c8';
+  const sx=mx-mr*0.92,sy=my-mr*0.78,sr=mr*0.30;
+  ctx.fillRect(sx-sr,sy-1,2*sr,2); ctx.fillRect(sx-1,sy-sr,2,2*sr);
+  ctx.globalAlpha=1;
   if(t>8.5){
     const ciclo=((t-8.5)%26)/26;
     const sx=lerp(-W*0.18,W*1.05,ciclo), sy=H*0.13+Math.sin(ciclo*9)*H*0.008;
@@ -467,16 +522,74 @@ function frame(now){
   present(g.cx+u*0.115,py+u*0.05,u*0.135,u*0.10,'#7b2fbf','#ffd34d',(t-6.65)/0.8,4.1,0,t);
   present(g.cx,      py+u*0.065, u*0.125,u*0.095,'#f2a007','#d7263d',(t-7.0)/0.8,5.3,1,t);
 
-  // estrela do topo com brilho
-  const sk=easeBack(t/0.9);
-  if(sk>0){
-    const r=u*0.075*sk*(1+0.07*Math.sin(t*2.4));
-    const halo=ctx.createRadialGradient(g.cx,g.top-H*0.018,2,g.cx,g.top-H*0.018,r*3.4);
-    halo.addColorStop(0,'rgba(255,214,90,0.55)'); halo.addColorStop(1,'rgba(255,214,90,0)');
-    ctx.fillStyle=halo;
-    ctx.beginPath(); ctx.arc(g.cx,g.top-H*0.018,r*3.4,0,Math.PI*2); ctx.fill();
-    star(g.cx,g.top-H*0.018,r,Math.sin(t*0.8)*0.08,'#ffd34d');
-    star(g.cx,g.top-H*0.018,r*0.55,Math.sin(t*0.8)*0.08,'#fff3c4');
+  // estrela do topo: NÃO aparece cedo; nasce por último, com poeira dourada
+  // convergindo (10,4-12,2s), no mesmo formato de partículas do resto.
+  const starCy=g.top-H*0.018;
+  const formacao=clamp((t-10.4)/1.8,0,1);
+  if(formacao>0){
+    // partículas douradas voando até o lugar certo dentro da estrela
+    for(const p of starDust){
+      const k=ease((t-p.delay)/1.05);
+      if(k<=0) continue;
+      const giro=(1-k)*0.55;
+      const px=lerp(p.sx,p.tx,k), py=lerp(p.sy,p.ty,k);
+      const dx=px-g.cx, dy=py-starCy;
+      const x=g.cx+dx*Math.cos(giro)-dy*Math.sin(giro)+Math.sin(t*2.2+p.tw)*0.7*k;
+      const y=starCy+dx*Math.sin(giro)+dy*Math.cos(giro);
+      ctx.globalAlpha=(0.25+0.75*k)*(1-formacao*0.35);
+      ctx.fillStyle=p.color;
+      const sz=p.size*(0.75+0.35*k);
+      ctx.fillRect(x-sz/2,y-sz/2,sz,sz);
+    }
+    ctx.globalAlpha=1;
+    // corpo da estrela só ganha forma quando a poeira já se juntou
+    const sk=easeBack((t-11.15)/1.05);
+    if(sk>0){
+      const r=u*0.075*sk*(1+0.07*Math.sin(t*2.4));
+      const halo=ctx.createRadialGradient(g.cx,starCy,2,g.cx,starCy,r*3.4);
+      halo.addColorStop(0,`rgba(255,214,90,${0.55*clamp(sk,0,1)})`);
+      halo.addColorStop(1,'rgba(255,214,90,0)');
+      ctx.fillStyle=halo;
+      ctx.beginPath(); ctx.arc(g.cx,starCy,r*3.4,0,Math.PI*2); ctx.fill();
+      ctx.globalAlpha=clamp(sk,0,1);
+      // raios de sol dourados, suaves, girando bem devagar atrás da estrela
+      const raios=12, giroRaios=t*0.12;
+      for(let i=0;i<raios;i++){
+        const a=giroRaios+i*Math.PI*2/raios;
+        const longo=i%2===0;
+        const r1=r*0.72, r2=r*(longo?2.05:1.55)*(1+0.06*Math.sin(t*2.0+i*1.7));
+        const larg=r*(longo?0.16:0.11);
+        const px=Math.cos(a+Math.PI/2), py=Math.sin(a+Math.PI/2);
+        const gradR=ctx.createLinearGradient(g.cx+Math.cos(a)*r1,starCy+Math.sin(a)*r1,
+                                             g.cx+Math.cos(a)*r2,starCy+Math.sin(a)*r2);
+        gradR.addColorStop(0,'rgba(255,205,70,0.55)');
+        gradR.addColorStop(1,'rgba(255,205,70,0)');
+        ctx.fillStyle=gradR;
+        ctx.beginPath();
+        ctx.moveTo(g.cx+Math.cos(a)*r1+px*larg,starCy+Math.sin(a)*r1+py*larg);
+        ctx.lineTo(g.cx+Math.cos(a)*r2,starCy+Math.sin(a)*r2);
+        ctx.lineTo(g.cx+Math.cos(a)*r1-px*larg,starCy+Math.sin(a)*r1-py*larg);
+        ctx.closePath(); ctx.fill();
+      }
+      // corpo da estrela com luz de sol: núcleo quase branco, pontas douradas
+      const giroEstrela=Math.sin(t*0.8)*0.08;
+      star(g.cx,starCy,r*1.06,giroEstrela,'rgba(181,127,20,0.85)');
+      const corpoEstrela=ctx.createRadialGradient(g.cx-r*0.18,starCy-r*0.22,r*0.08,g.cx,starCy,r*1.05);
+      corpoEstrela.addColorStop(0,'#fffbe8');
+      corpoEstrela.addColorStop(0.38,'#ffe9a3');
+      corpoEstrela.addColorStop(0.72,'#ffd34d');
+      corpoEstrela.addColorStop(1,'#e8a91c');
+      star(g.cx,starCy,r,giroEstrela,corpoEstrela);
+      star(g.cx,starCy,r*0.55,giroEstrela,'rgba(255,248,214,0.92)');
+      // núcleo brilhante de sol no centro
+      const nucleo=ctx.createRadialGradient(g.cx,starCy,1,g.cx,starCy,r*0.42);
+      nucleo.addColorStop(0,'rgba(255,255,255,0.98)');
+      nucleo.addColorStop(0.55,'rgba(255,240,180,0.75)');
+      nucleo.addColorStop(1,'rgba(255,240,180,0)');
+      ctx.fillStyle=nucleo;
+      ctx.beginPath(); ctx.arc(g.cx,starCy,r*0.42,0,Math.PI*2); ctx.fill();
+      ctx.globalAlpha=1;
+    }
   }
 
   // neve caindo
@@ -526,7 +639,7 @@ function frame(now){
   let x=g.cx-total/2;
   for(let i=0;i<word.length;i++){
     const ch=word[i], wch=ctx.measureText(ch).width;
-    const k=ease((t-10.5-i*0.13)/0.7);
+    const k=ease((t-11.4-i*0.13)/0.7);
     if(k>0&&ch!==' '){
       ctx.save();
       ctx.globalAlpha=k;

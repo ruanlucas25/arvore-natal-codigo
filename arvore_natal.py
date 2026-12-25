@@ -4,7 +4,8 @@
 Árvore de Natal em código — versão Python (pygame) 🎄
 
 A mesma animação da página, feita em Python:
-estrela brilhando, partículas verdes formando a árvore,
+partículas verdes formando a árvore, estrela surgindo só no final
+com poeira dourada se juntando,
 presentes com textura e laço, pisca-pisca colorido em sequência,
 bolinhas penduradas balançando, sininhos, bengalinhas doces,
 lua com trenózinho, neve caindo, código rolando embaixo e
@@ -228,6 +229,53 @@ def criar_detalhes():
     return detalhes
 
 
+def criar_poeira_estrela():
+    """Poeira dourada que só se junta no final, formando a estrela do topo."""
+    centro_y = TOPO - ALTURA * 0.018
+    raio = min(LARGURA, ALTURA) * 0.075
+    vertices = []
+    for i in range(10):
+        r = raio if i % 2 == 0 else raio * 0.45
+        angulo = i * math.pi / 5 - math.pi / 2
+        vertices.append((CENTRO_X + math.cos(angulo) * r,
+                         centro_y + math.sin(angulo) * r))
+
+    def dentro_da_estrela(x, y):
+        dentro = False
+        j = 9
+        for i in range(10):
+            xi, yi = vertices[i]
+            xj, yj = vertices[j]
+            if (yi > y) != (yj > y) and x < (xj - xi) * (y - yi) / (yj - yi) + xi:
+                dentro = not dentro
+            j = i
+        return dentro
+
+    dourados = [(181, 127, 20), (232, 169, 28), DOURADO,
+                (255, 233, 163), (255, 246, 200)]
+    poeira = []
+    tentativas = 0
+    while len(poeira) < 520 and tentativas < 20000:
+        tentativas += 1
+        x = random.uniform(CENTRO_X - raio, CENTRO_X + raio)
+        y = random.uniform(centro_y - raio, centro_y + raio)
+        if not dentro_da_estrela(x, y):
+            continue
+        angulo = random.uniform(0, math.tau)
+        distancia = random.uniform(raio * 1.6, min(LARGURA, ALTURA) * 0.34)
+        poeira.append({
+            "x": x, "y": y,
+            "inicio_x": CENTRO_X + math.cos(angulo) * distancia,
+            "inicio_y": centro_y + math.sin(angulo) * distancia * 0.72
+                        - random.uniform(0, ALTURA * 0.05),
+            "espera": 10.4 + random.uniform(0, 0.75),
+            "tamanho": random.uniform(1.8, 4.0),
+            "cor": random.choice(dourados),
+            "fase": random.uniform(0, math.tau),
+        })
+    return poeira
+
+
 # ------------------------------------------------------------------
 # Desenhos
 # ------------------------------------------------------------------
@@ -348,13 +396,41 @@ def desenhar_bengalinha(tela, detalhe, tempo):
 def desenhar_lua_e_treno(tela, tempo):
     """Lua crescente discreta e trenózinho cruzando o céu devagar."""
     mx, my, mr = LARGURA * 0.85, ALTURA * 0.085, min(LARGURA, ALTURA) * 0.045
-    halo = pygame.Surface((int(mr * 6), int(mr * 6)), pygame.SRCALPHA)
-    for i in range(4, 0, -1):
-        pygame.draw.circle(halo, (220, 235, 255, 5 + (4 - i) * 5),
-                           (halo.get_width() / 2, halo.get_height() / 2), mr * 0.75 * i)
+    pulso = 0.92 + 0.08 * math.sin(tempo * 0.9)
+    halo = pygame.Surface((int(mr * 7), int(mr * 7)), pygame.SRCALPHA)
+    for i in range(5, 0, -1):
+        pygame.draw.circle(halo, (190, 218, 255, 4 + (5 - i) * 5),
+                           (halo.get_width() / 2, halo.get_height() / 2),
+                           mr * 0.68 * i * pulso)
     tela.blit(halo, (mx - halo.get_width() / 2, my - halo.get_height() / 2))
-    pygame.draw.circle(tela, (244, 248, 255), (mx, my), mr)
+    # Corpo da lua com luz suave: camadas claras na borda esquerda
+    for i in range(10, 0, -1):
+        fator = 0.72 + (10 - i) * 0.045
+        desloc = (10 - i) * mr * 0.045
+        pygame.draw.circle(tela, clarear((234, 242, 255), fator),
+                           (mx - desloc, my - desloc * 0.6), mr * (0.55 + i * 0.045))
+    # Crateras discretas na parte iluminada, com bordinha de luz
+    for dx, dy, rr in ((-0.52, -0.38, 0.16), (-0.66, 0.05, 0.12),
+                       (-0.42, 0.38, 0.14), (-0.72, -0.55, 0.09),
+                       (-0.30, -0.08, 0.08)):
+        pygame.draw.circle(tela, (150, 175, 215),
+                           (mx + dx * mr, my + dy * mr), rr * mr)
+        pygame.draw.arc(tela, (255, 255, 255),
+                        (mx + dx * mr - rr * mr, my + dy * mr - rr * mr,
+                         rr * mr * 2, rr * mr * 2),
+                        math.pi * 0.35, math.pi * 1.1, max(1, int(mr * 0.035)))
+    # Recorte da crescente + contornos luminosos
     pygame.draw.circle(tela, (3, 9, 20), (mx + mr * 0.45, my - mr * 0.22), mr * 0.86)
+    pygame.draw.arc(tela, (210, 230, 255),
+                    (mx + mr * 0.45 - mr * 0.86, my - mr * 0.22 - mr * 0.86,
+                     mr * 1.72, mr * 1.72),
+                    math.pi * 0.52, math.pi * 1.38, max(1, int(mr * 0.05)))
+    pygame.draw.arc(tela, BRANCO, (mx - mr, my - mr, mr * 2, mr * 2),
+                    math.pi * 0.48, math.pi * 1.42, max(1, int(mr * 0.045)))
+    # Brilhinho encostado na ponta de cima da lua
+    sx, sy, sr = mx - mr * 0.92, my - mr * 0.78, mr * 0.30
+    pygame.draw.line(tela, (255, 246, 200), (sx - sr, sy), (sx + sr, sy), 2)
+    pygame.draw.line(tela, (255, 246, 200), (sx, sy - sr), (sx, sy + sr), 2)
     if tempo <= 8.5:
         return
     ciclo = ((tempo - 8.5) % 26) / 26
@@ -602,21 +678,80 @@ def desenhar_cena(tela, tempo, pecas, fontes):
             unidade * larg, unidade * alt, caixa, fita,
             (tempo - espera) / 0.8, fase, estampa, tempo)
 
-    # Estrela do topo com halo dourado
-    k_estrela = pulo(tempo / 0.9)
-    if k_estrela > 0:
-        raio = unidade * 0.075 * k_estrela * (1 + 0.07 * math.sin(tempo * 2.4))
-        y_estrela = TOPO - ALTURA * 0.018
-        halo = pygame.Surface((int(raio * 7), int(raio * 7)), pygame.SRCALPHA)
-        for i in range(5, 0, -1):
-            pygame.draw.circle(halo, (255, 214, 90, 5 + (5 - i) * 4),
-                               (halo.get_width() / 2, halo.get_height() / 2),
-                               raio * 0.48 * i)
-        tela.blit(halo, (CENTRO_X - halo.get_width() / 2,
-                         y_estrela - halo.get_height() / 2))
-        giro = math.sin(tempo * 0.8) * 0.08
-        desenhar_estrela(tela, CENTRO_X, y_estrela, raio, giro, DOURADO)
-        desenhar_estrela(tela, CENTRO_X, y_estrela, raio * 0.55, giro, (255, 243, 196))
+    # Estrela do topo: NÃO aparece cedo. Nasce por último (10,4-12,2s),
+    # com poeira dourada convergindo, no mesmo estilo de partículas do resto.
+    y_estrela = TOPO - ALTURA * 0.018
+    formacao = limitar((tempo - 10.4) / 1.8, 0, 1)
+    if formacao > 0:
+        for p in pecas["poeira_estrela"]:
+            k = suave((tempo - p["espera"]) / 1.05)
+            if k <= 0:
+                continue
+            giro_poeira = (1 - k) * 0.55
+            px = misturar(p["inicio_x"], p["x"], k)
+            py = misturar(p["inicio_y"], p["y"], k)
+            dx, dy = px - CENTRO_X, py - y_estrela
+            x = (CENTRO_X + dx * math.cos(giro_poeira) - dy * math.sin(giro_poeira)
+                 + math.sin(tempo * 2.2 + p["fase"]) * 0.7 * k)
+            y = y_estrela + dx * math.sin(giro_poeira) + dy * math.cos(giro_poeira)
+            tamanho = p["tamanho"] * (0.75 + 0.35 * k)
+            pygame.draw.rect(tela, p["cor"],
+                             (x - tamanho / 2, y - tamanho / 2, tamanho, tamanho))
+        # Corpo da estrela só ganha forma quando a poeira já se juntou
+        k_estrela = pulo((tempo - 11.15) / 1.05)
+        if k_estrela > 0:
+            raio = unidade * 0.075 * k_estrela * (1 + 0.07 * math.sin(tempo * 2.4))
+            halo = pygame.Surface((int(raio * 7), int(raio * 7)), pygame.SRCALPHA)
+            for i in range(5, 0, -1):
+                pygame.draw.circle(halo, (255, 214, 90, 5 + (5 - i) * 4),
+                                   (halo.get_width() / 2, halo.get_height() / 2),
+                                   raio * 0.48 * i)
+            tela.blit(halo, (CENTRO_X - halo.get_width() / 2,
+                             y_estrela - halo.get_height() / 2))
+            # Raios de sol dourados, suaves, girando bem devagar atrás dela
+            raios_surf = pygame.Surface((int(raio * 4.6), int(raio * 4.6)),
+                                        pygame.SRCALPHA)
+            centro_surf = raios_surf.get_width() / 2
+            for i in range(12):
+                angulo = tempo * 0.12 + i * math.tau / 12
+                longo = i % 2 == 0
+                r1 = raio * 0.72
+                r2 = raio * (2.05 if longo else 1.55) * (
+                    1 + 0.06 * math.sin(tempo * 2.0 + i * 1.7))
+                largura = raio * (0.16 if longo else 0.11)
+                px, py = math.cos(angulo + math.pi / 2), math.sin(angulo + math.pi / 2)
+                for passo in range(6, 0, -1):
+                    frac = passo / 6
+                    rr = misturar(r1, r2, frac)
+                    alfa = int(105 * (1 - frac) + 12)
+                    pygame.draw.polygon(raios_surf, (255, 205, 70, alfa), [
+                        (centro_surf + math.cos(angulo) * r1 + px * largura * frac,
+                         centro_surf + math.sin(angulo) * r1 + py * largura * frac),
+                        (centro_surf + math.cos(angulo) * rr,
+                         centro_surf + math.sin(angulo) * rr),
+                        (centro_surf + math.cos(angulo) * r1 - px * largura * frac,
+                         centro_surf + math.sin(angulo) * r1 - py * largura * frac),
+                    ])
+            tela.blit(raios_surf, (CENTRO_X - centro_surf, y_estrela - centro_surf))
+            # Corpo com luz de sol: contorno escuro, camadas até o núcleo branco
+            giro = math.sin(tempo * 0.8) * 0.08
+            desenhar_estrela(tela, CENTRO_X, y_estrela, raio * 1.06, giro,
+                             (181, 127, 20))
+            desenhar_estrela(tela, CENTRO_X, y_estrela, raio, giro, (232, 169, 28))
+            desenhar_estrela(tela, CENTRO_X, y_estrela, raio * 0.82, giro, DOURADO)
+            desenhar_estrela(tela, CENTRO_X, y_estrela, raio * 0.58, giro,
+                             (255, 233, 163))
+            desenhar_estrela(tela, CENTRO_X, y_estrela, raio * 0.36, giro,
+                             (255, 248, 214))
+            # Núcleo brilhante de sol no centro
+            nucleo = pygame.Surface((int(raio * 1.1), int(raio * 1.1)),
+                                    pygame.SRCALPHA)
+            for i in range(4, 0, -1):
+                pygame.draw.circle(nucleo, (255, 255, 240, 55 + (4 - i) * 55),
+                                   (nucleo.get_width() / 2, nucleo.get_height() / 2),
+                                   raio * 0.11 * i)
+            tela.blit(nucleo, (CENTRO_X - nucleo.get_width() / 2,
+                               y_estrela - nucleo.get_height() / 2))
 
     # Neve caindo
     for floco in pecas["neve"]:
@@ -652,7 +787,7 @@ def desenhar_cena(tela, tempo, pecas, fontes):
     larguras = [fonte_titulo.size(letra)[0] for letra in palavra]
     x = CENTRO_X - sum(larguras) / 2
     for i, letra in enumerate(palavra):
-        k = suave((tempo - 10.5 - i * 0.13) / 0.7)
+        k = suave((tempo - 11.4 - i * 0.13) / 0.7)
         if k > 0 and letra != " ":
             brilho = fonte_titulo.render(letra, True, (255, 190, 40))
             brilho.set_alpha(int(120 * k))
@@ -672,6 +807,7 @@ def criar_pecas():
         "luzes": criar_pisca_pisca(),
         "enfeites": criar_enfeites(),
         "detalhes": criar_detalhes(),
+        "poeira_estrela": criar_poeira_estrela(),
         "estrelas_ceu": [{"x": random.uniform(0, LARGURA),
                           "y": random.uniform(0, ALTURA * 0.85),
                           "r": random.uniform(0.6, 1.9),
