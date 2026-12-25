@@ -22,7 +22,7 @@ const ctx = canvas.getContext('2d');
 const reduzido = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 let W=0,H=0,DPR=1,bg=null;
-let tree=[],ornaments=[],garland=[],snow=[],stars=[],sparkles=[];
+let tree=[],ornaments=[],garland=[],lights=[],snow=[],stars=[],sparkles=[];
 const rand=(a,b)=>a+Math.random()*(b-a);
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const lerp=(a,b,t)=>a+(b-a)*t;
@@ -84,6 +84,18 @@ function build(){
         front:Math.cos(ang)>-0.25, t:t, color:s? '#ffd34d':'#ff4757', size:rand(2.6,4.4)});
     }
   }
+  // --- pisca-pisca: luzinhas coloridas em espiral, acendendo em sequência ---
+  lights=[];
+  const lightCols=['#ff5a6e','#ffd34d','#4da3ff','#5ee08a','#ff9f43','#c77dff'];
+  const lsteps=96;
+  for(let i=0;i<=lsteps;i++){
+    const t=i/lsteps, y=lerp(g.top+H*0.045,g.base-H*0.015,t);
+    const hw=treeHalf(y,g)*1.0;
+    const ang=t*3.6*Math.PI*2+0.7;
+    if(Math.cos(ang)<-0.35) continue; // só frente/laterais
+    lights.push({x:g.cx+Math.sin(ang)*hw, y:y+Math.cos(ang)*H*0.010,
+      t:t, color:lightCols[i%lightCols.length], r:rand(2.6,3.8), ordem:i});
+  }
   // --- enfeites ---
   ornaments=[];
   const cols=['#4da3ff','#ffd34d','#ff5a6e','#7ee0ff','#ffb84d'];
@@ -131,16 +143,90 @@ function star(x,y,r,rot,color){
   ctx.closePath(); ctx.fill(); ctx.restore();
 }
 
-function present(x,y,w,h,box,ribbon,t){
-  const s=easeBack(t); if(s<=0) return;
-  ctx.save(); ctx.translate(x,y+h/2); ctx.scale(s,s); ctx.translate(0,-h/2);
-  ctx.fillStyle=box; ctx.fillRect(-w/2,0,w,h);
-  ctx.fillStyle='rgba(255,255,255,0.20)'; ctx.fillRect(-w/2,0,w,h*0.22);
-  ctx.fillStyle='rgba(0,0,0,0.22)'; ctx.fillRect(-w/2,h*0.78,w,h*0.22);
-  ctx.fillStyle=ribbon; ctx.fillRect(-w*0.09,0,w*0.18,h); ctx.fillRect(-w/2,h*0.42,w,h*0.16);
-  ctx.strokeStyle=ribbon; ctx.lineWidth=Math.max(2.4,w*0.07);
-  ctx.beginPath(); ctx.ellipse(-w*0.16,-h*0.08,w*0.17,h*0.13,-0.6,0,Math.PI*2); ctx.stroke();
-  ctx.beginPath(); ctx.ellipse( w*0.16,-h*0.08,w*0.17,h*0.13, 0.6,0,Math.PI*2); ctx.stroke();
+function shade(hex,f){ // clareia (f>1) ou escurece (f<1) uma cor #rrggbb
+  const n=parseInt(hex.slice(1),16);
+  const c=v=>Math.max(0,Math.min(255,Math.round(v*f)));
+  return `rgb(${c(n>>16&255)},${c(n>>8&255)},${c(n&255)})`;
+}
+
+function present(x,y,w,h,box,ribbon,t,phase,pattern,time){
+  const k=clamp(t,0,1); if(k<=0) return;
+  const s=easeBack(k);
+  const drop=(1-ease(k))*-h*0.9;                       // cai suave até pousar
+  const sway=k>=1? Math.sin(time*1.7+phase)*0.018 : 0; // balancinho leve depois
+  const bob =k>=1? Math.sin(time*1.7+phase)*h*0.012 : 0;
+  // sombra macia na neve (cresce quando o presente pousa)
+  ctx.save();
+  ctx.globalAlpha=0.34*k;
+  ctx.fillStyle='#5b7fa6';
+  ctx.beginPath(); ctx.ellipse(x,y+h*1.04,w*0.56*(0.7+0.3*k),h*0.13,0,0,Math.PI*2); ctx.fill();
+  ctx.globalAlpha=0.20*k;
+  ctx.beginPath(); ctx.ellipse(x,y+h*1.04,w*0.40,h*0.085,0,0,Math.PI*2); ctx.fill();
+  ctx.restore();
+
+  ctx.save();
+  ctx.translate(x,y+h/2+drop+bob); ctx.rotate(sway); ctx.scale(s,s); ctx.translate(0,-h/2);
+  // corpo com luz (esquerda clara, direita escura) = textura de papel
+  const grad=ctx.createLinearGradient(-w/2,0,w/2,0);
+  grad.addColorStop(0,shade(box,1.28)); grad.addColorStop(0.45,box); grad.addColorStop(1,shade(box,0.62));
+  ctx.fillStyle=grad; ctx.fillRect(-w/2,0,w,h);
+  // estampa do papel de presente
+  ctx.save(); ctx.beginPath(); ctx.rect(-w/2,0,w,h); ctx.clip();
+  ctx.globalAlpha=0.20; ctx.fillStyle='#ffffff';
+  if(pattern===0){ // bolinhas
+    for(let ry=0;ry<4;ry++) for(let rx=0;rx<5;rx++){
+      ctx.beginPath(); ctx.arc(-w/2+w*(0.12+rx*0.2)+(ry%2?w*0.09:0),h*(0.16+ry*0.24),w*0.035,0,Math.PI*2); ctx.fill();
+    }
+  }else if(pattern===1){ // listras diagonais
+    ctx.rotate(0.5);
+    for(let i=-4;i<6;i++) ctx.fillRect(-w+i*w*0.22,-h,w*0.07,h*3);
+  }else{ // estrelinhas
+    for(let ry=0;ry<3;ry++) for(let rx=0;rx<4;rx++)
+      star(-w/2+w*(0.16+rx*0.24),h*(0.22+ry*0.3),w*0.05,0.4,'#ffffff');
+  }
+  ctx.restore(); ctx.globalAlpha=1;
+  // tampa um pouquinho maior, com brilho em cima
+  ctx.fillStyle=shade(box,1.18); ctx.fillRect(-w*0.54,-h*0.10,w*1.08,h*0.20);
+  ctx.fillStyle='rgba(255,255,255,0.35)'; ctx.fillRect(-w*0.54,-h*0.10,w*1.08,h*0.06);
+  ctx.fillStyle='rgba(0,0,0,0.25)'; ctx.fillRect(-w*0.54,h*0.07,w*1.08,h*0.035);
+  // fita vertical e horizontal com sombra e brilho
+  ctx.fillStyle=shade(ribbon,0.72); ctx.fillRect(-w*0.085,-h*0.10,w*0.19,h*1.10);
+  ctx.fillStyle=ribbon;             ctx.fillRect(-w*0.095,-h*0.10,w*0.17,h*1.10);
+  ctx.fillStyle='rgba(255,255,255,0.45)'; ctx.fillRect(-w*0.07,-h*0.10,w*0.045,h*1.10);
+  ctx.fillStyle=shade(ribbon,0.85); ctx.fillRect(-w/2,h*0.44,w,h*0.15);
+  ctx.fillStyle='rgba(255,255,255,0.28)'; ctx.fillRect(-w/2,h*0.44,w,h*0.045);
+  // laço detalhado: duas alças cheias, nó central e pontas da fita
+  for(const dir of [-1,1]){
+    ctx.save(); ctx.translate(dir*w*0.17,-h*0.20); ctx.rotate(dir*0.55);
+    ctx.fillStyle=shade(ribbon,0.78);
+    ctx.beginPath(); ctx.ellipse(0,0,w*0.20,h*0.145,0,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle=ribbon;
+    ctx.beginPath(); ctx.ellipse(-dir*w*0.02,-h*0.02,w*0.165,h*0.11,0,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='rgba(255,255,255,0.40)';
+    ctx.beginPath(); ctx.ellipse(-dir*w*0.05,-h*0.055,w*0.09,h*0.045,0,0,Math.PI*2); ctx.fill();
+    ctx.restore();
+    // ponta da fita caindo com corte em V
+    ctx.fillStyle=shade(ribbon,0.88);
+    ctx.beginPath();
+    ctx.moveTo(dir*w*0.03,-h*0.14); ctx.lineTo(dir*w*0.20,-h*0.02);
+    ctx.lineTo(dir*w*0.15,h*0.16); ctx.lineTo(dir*w*0.10,h*0.08); ctx.lineTo(dir*w*0.045,h*0.14);
+    ctx.closePath(); ctx.fill();
+  }
+  ctx.fillStyle=shade(ribbon,1.12);
+  ctx.beginPath(); ctx.ellipse(0,-h*0.17,w*0.085,h*0.10,0,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle='rgba(255,255,255,0.5)';
+  ctx.beginPath(); ctx.ellipse(-w*0.025,-h*0.20,w*0.035,h*0.04,0,0,Math.PI*2); ctx.fill();
+  // brilhinho que passeia pelo presente
+  if(k>=1){
+    const tw=Math.max(0,Math.sin(time*2.1+phase*2.3));
+    if(tw>0.72){
+      ctx.globalAlpha=(tw-0.72)*3;
+      ctx.fillStyle='#fff6c8';
+      const sx=w*0.30, sy=h*0.18, sr=w*0.07;
+      ctx.fillRect(sx-sr,sy-1,2*sr,2); ctx.fillRect(sx-1,sy-sr,2,2*sr);
+      ctx.globalAlpha=1;
+    }
+  }
   ctx.restore();
 }
 
@@ -202,6 +288,28 @@ function frame(now){
   }
   ctx.globalAlpha=1;
 
+  // pisca-pisca: onda de luz correndo pela espiral, suave (sem flash forte)
+  const lk=clamp((t-7.3)/2.2,0,1);
+  for(const L of lights){
+    if(L.t>lk) continue;
+    const onda=0.5+0.5*Math.sin(t*4.2-L.ordem*0.55);        // sequência correndo
+    const brilho=0.35+0.65*onda*onda;                        // sobe e desce macio
+    const r=L.r*(0.85+0.35*brilho);
+    // halo localizado em camadas (barato, sem gradiente por luz)
+    ctx.globalAlpha=0.05+0.13*brilho;
+    ctx.fillStyle=L.color;
+    ctx.beginPath(); ctx.arc(L.x,L.y,r*2.3,0,Math.PI*2); ctx.fill();
+    ctx.globalAlpha=0.10+0.20*brilho;
+    ctx.beginPath(); ctx.arc(L.x,L.y,r*1.55,0,Math.PI*2); ctx.fill();
+    // bulbo da luzinha
+    ctx.globalAlpha=0.55+0.45*brilho;
+    ctx.beginPath(); ctx.arc(L.x,L.y,r,0,Math.PI*2); ctx.fill();
+    ctx.globalAlpha=0.35+0.65*brilho;
+    ctx.fillStyle='#ffffff';
+    ctx.beginPath(); ctx.arc(L.x-r*0.32,L.y-r*0.32,Math.max(0.8,r*0.34),0,Math.PI*2); ctx.fill();
+  }
+  ctx.globalAlpha=1;
+
   // enfeites
   for(const o of ornaments){
     const k=easeBack((t-o.delay)/0.55);
@@ -215,11 +323,11 @@ function frame(now){
 
   // presentes na base
   const py=H*0.755, u=Math.min(W,H);
-  present(g.cx-u*0.27,py+u*0.02,u*0.165,u*0.125,'#d7263d','#ffd34d',(t-5.6)/0.7);
-  present(g.cx+u*0.27,py+u*0.02,u*0.165,u*0.125,'#1d6fd1','#ffffff',(t-5.9)/0.7);
-  present(g.cx-u*0.115,py+u*0.05,u*0.135,u*0.10,'#149a4c','#ff5a6e',(t-6.2)/0.7);
-  present(g.cx+u*0.115,py+u*0.05,u*0.135,u*0.10,'#7b2fbf','#ffd34d',(t-6.5)/0.7);
-  present(g.cx,      py+u*0.065, u*0.125,u*0.095,'#f2a007','#d7263d',(t-6.8)/0.7);
+  present(g.cx-u*0.27,py+u*0.02,u*0.165,u*0.125,'#d7263d','#ffd34d',(t-5.6)/0.8,0.0,0,t);
+  present(g.cx+u*0.27,py+u*0.02,u*0.165,u*0.125,'#1d6fd1','#ffffff',(t-5.95)/0.8,1.4,1,t);
+  present(g.cx-u*0.115,py+u*0.05,u*0.135,u*0.10,'#149a4c','#ff5a6e',(t-6.3)/0.8,2.8,2,t);
+  present(g.cx+u*0.115,py+u*0.05,u*0.135,u*0.10,'#7b2fbf','#ffd34d',(t-6.65)/0.8,4.1,0,t);
+  present(g.cx,      py+u*0.065, u*0.125,u*0.095,'#f2a007','#d7263d',(t-7.0)/0.8,5.3,1,t);
 
   // estrela do topo com brilho
   const sk=easeBack(t/0.9);
