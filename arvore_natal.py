@@ -6,7 +6,9 @@
 A mesma animação da página, feita em Python:
 estrela brilhando, partículas verdes formando a árvore,
 presentes com textura e laço, pisca-pisca colorido em sequência,
-neve caindo, código rolando embaixo e FELIZ NATAL dourado.
+bolinhas penduradas balançando, sininhos, bengalinhas doces,
+lua com trenózinho, neve caindo, código rolando embaixo e
+FELIZ NATAL dourado.
 
 Como rodar:
     pip install pygame
@@ -169,8 +171,8 @@ def criar_guirlandas():
 def criar_pisca_pisca():
     """Luzinhas coloridas em espiral, que acendem em sequência."""
     luzes = []
-    for i in range(97):
-        t = i / 96
+    for i in range(141):
+        t = i / 140
         y = misturar(TOPO + ALTURA * 0.045, BASE - ALTURA * 0.015, t)
         largura = largura_arvore(y)
         angulo = t * 3.6 * math.tau + 0.7
@@ -181,27 +183,49 @@ def criar_pisca_pisca():
             "y": y + math.cos(angulo) * ALTURA * 0.010,
             "t": t,
             "cor": CORES_LUZ[i % len(CORES_LUZ)],
-            "raio": random.uniform(2.6, 3.8),
+            "raio": random.uniform(3.2, 4.9),
             "ordem": i,
+            "fase": random.uniform(0, math.tau),
         })
     return luzes
 
 
 def criar_enfeites():
-    cores = [(77, 163, 255), DOURADO, (255, 90, 110), (126, 224, 255), (255, 184, 77)]
+    """Bolinhas maiores, penduradas por um fiozinho (balançam!)."""
+    cores = [(77, 163, 255), DOURADO, (255, 90, 110), (126, 224, 255),
+             (255, 184, 77), (199, 125, 255), (255, 143, 171)]
     enfeites = []
-    for i in range(64):
-        y = random.uniform(TOPO + ALTURA * 0.06, BASE - ALTURA * 0.03)
-        largura = largura_arvore(y) * 0.88
+    for i in range(44):
+        y = random.uniform(TOPO + ALTURA * 0.07, BASE - ALTURA * 0.045)
+        largura = largura_arvore(y) * 0.86
+        x = CENTRO_X + random.uniform(-largura, largura)
         enfeites.append({
-            "x": CENTRO_X + random.uniform(-largura, largura),
-            "y": y,
-            "raio": random.uniform(3.4, 6.4),
+            "ancora_x": x, "ancora_y": y - 14,   # onde o fio prende no galho
+            "raio": random.uniform(5.2, 9.6),
             "cor": cores[i % len(cores)],
             "espera": 8.5 + random.uniform(0, 1.8),
             "fase": random.uniform(0, math.tau),
+            "fio": random.uniform(11, 19),
+            "velocidade": random.uniform(0.9, 1.5),
         })
     return enfeites
+
+
+def criar_detalhes():
+    """Detalhezinhos de Natal: sininhos dourados e bengalinhas doces."""
+    detalhes = []
+    for i in range(22):
+        y = random.uniform(TOPO + ALTURA * 0.09, BASE - ALTURA * 0.05)
+        largura = largura_arvore(y) * 0.82
+        detalhes.append({
+            "tipo": "sino" if i % 2 else "bengala",
+            "x": CENTRO_X + random.uniform(-largura, largura),
+            "y": y,
+            "tamanho": random.uniform(9, 14),
+            "espera": 9 + random.uniform(0, 1.6),
+            "fase": random.uniform(0, math.tau),
+        })
+    return detalhes
 
 
 # ------------------------------------------------------------------
@@ -215,6 +239,154 @@ def desenhar_estrela(tela, x, y, raio, giro, cor):
         angulo = i * math.pi / 5 - math.pi / 2 + giro
         pontos.append((x + math.cos(angulo) * r, y + math.sin(angulo) * r))
     pygame.draw.polygon(tela, cor, pontos)
+
+
+
+def desenhar_bolinha(tela, enfeite, tempo):
+    """Bolinha pendurada: balança como pêndulo, brilha e gira devagar."""
+    k = pulo((tempo - enfeite["espera"]) / 0.55)
+    if k <= 0:
+        return
+    angulo = math.sin(tempo * enfeite["velocidade"] + enfeite["fase"]) * 0.16 * k
+    x = enfeite["ancora_x"] + math.sin(angulo) * enfeite["fio"]
+    y = enfeite["ancora_y"] + math.cos(angulo) * enfeite["fio"]
+    raio = enfeite["raio"] * k
+    # Fiozinho dourado
+    pygame.draw.line(tela, (255, 211, 77),
+                     (enfeite["ancora_x"], enfeite["ancora_y"]), (x, y - raio), 1)
+    # Sombra suave atrás, na folhagem
+    sombra = pygame.Surface((int(raio * 2.4), int(raio * 2)), pygame.SRCALPHA)
+    pygame.draw.ellipse(sombra, (2, 20, 10, int(80 * k)), sombra.get_rect())
+    tela.blit(sombra, (x - raio * 0.85, y - raio * 0.55))
+    # Esfera com luz: camadas do escuro (baixo-direita) pro claro (topo-esquerda)
+    cor = enfeite["cor"]
+    for i in range(8, 0, -1):
+        fator = 0.45 + (8 - i) * 0.17
+        desloc = (8 - i) * raio * 0.055
+        pygame.draw.circle(tela, clarear(cor, fator),
+                           (x - desloc, y - desloc), raio * (0.55 + i * 0.056))
+    # Faixa brilhante que passeia, como se a bolinha girasse
+    faixa_x = x + math.sin(tempo * 0.9 + enfeite["fase"]) * raio * 0.75
+    faixa = pygame.Surface((int(raio * 2), int(raio * 2)), pygame.SRCALPHA)
+    pygame.draw.ellipse(faixa, (255, 255, 255, 55),
+                        (faixa_x - x + raio * 0.8, 0, raio * 0.4, raio * 2))
+    mascara = pygame.Surface((int(raio * 2), int(raio * 2)), pygame.SRCALPHA)
+    pygame.draw.circle(mascara, (255, 255, 255, 255), (raio, raio), raio)
+    faixa.blit(mascara, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
+    tela.blit(faixa, (x - raio, y - raio))
+    # Tampinha dourada onde prende o fio
+    pygame.draw.rect(tela, (201, 151, 31),
+                     (x - raio * 0.26, y - raio * 1.12, raio * 0.52, raio * 0.30))
+    pygame.draw.rect(tela, (255, 233, 163),
+                     (x - raio * 0.26, y - raio * 1.12, raio * 0.52, raio * 0.10))
+    # Brilho principal + faísca que pisca
+    pygame.draw.circle(tela, BRANCO, (x - raio * 0.36, y - raio * 0.40),
+                       max(1.2, raio * 0.24))
+    pisca = max(0.0, math.sin(tempo * 2.4 + enfeite["fase"] * 2))
+    if pisca > 0.78:
+        alfa = int((pisca - 0.78) * 1000)
+        sx, sy, sr = x + raio * 0.42, y - raio * 0.30, raio * 0.55
+        pygame.draw.line(tela, (255, 246, 200), (sx - sr, sy), (sx + sr, sy), 2)
+        pygame.draw.line(tela, (255, 246, 200), (sx, sy - sr), (sx, sy + sr), 2)
+
+
+def desenhar_sininho(tela, detalhe, tempo):
+    """Sininho dourado balançando, com badalo vermelho."""
+    k = pulo((tempo - detalhe["espera"]) / 0.5)
+    if k <= 0:
+        return
+    s = detalhe["tamanho"] * k
+    balanco = math.sin(tempo * 2.0 + detalhe["fase"]) * 0.22
+    desenho = pygame.Surface((int(s * 2.4), int(s * 3)), pygame.SRCALPHA)
+    cx, cy = desenho.get_width() / 2, s * 1.5
+    pygame.draw.line(desenho, (255, 211, 77), (cx, cy - s * 1.5), (cx, cy - s * 0.55), 1)
+    # Corpo do sino com luz (faixas verticais)
+    for i in range(12):
+        fator = 1.35 - i * 0.075
+        largura_faixa = s * 1.7 / 12
+        x0 = cx - s * 0.85 + i * largura_faixa
+        altura_faixa = s * (0.7 + 0.45 * abs(i - 5.5) / 5.5)
+        pygame.draw.rect(desenho, clarear(DOURADO, fator),
+                         (x0, cy + s * 0.62 - altura_faixa, largura_faixa + 1, altura_faixa))
+    pygame.draw.rect(desenho, (138, 93, 13),
+                     (cx - s * 0.85, cy + s * 0.50, s * 1.7, s * 0.14))
+    pygame.draw.circle(desenho, (255, 90, 110), (cx, cy + s * 0.82), s * 0.24)
+    pygame.draw.ellipse(desenho, (255, 255, 255, 200),
+                        (cx - s * 0.5, cy - s * 0.3, s * 0.3, s * 0.7))
+    desenho = pygame.transform.rotate(desenho, -math.degrees(balanco))
+    tela.blit(desenho, desenho.get_rect(center=(detalhe["x"], detalhe["y"])))
+
+
+def desenhar_bengalinha(tela, detalhe, tempo):
+    """Bengalinha doce branca com listras vermelhas, balançando de leve."""
+    k = pulo((tempo - detalhe["espera"]) / 0.5)
+    if k <= 0:
+        return
+    s = detalhe["tamanho"] * k
+    balanco = math.sin(tempo * 1.7 + detalhe["fase"]) * 0.14
+    desenho = pygame.Surface((int(s * 2.2), int(s * 3)), pygame.SRCALPHA)
+    cx, cy = desenho.get_width() / 2 - s * 0.2, s * 1.5
+    # Haste + curva do topo (branca, depois listras vermelhas)
+    for cor, largura in (((255, 247, 240), s * 0.52),):
+        pygame.draw.line(desenho, cor, (cx, cy + s * 1.15), (cx, cy - s * 0.35),
+                         int(largura))
+        pygame.draw.arc(desenho, cor,
+                        (cx, cy - s * 0.77, s * 0.84, s * 0.84),
+                        0, math.pi, int(largura))
+    for i in range(5):
+        y0 = cy + s * (1.05 - i * 0.52)
+        pygame.draw.line(desenho, (230, 57, 80),
+                         (cx - s * 0.26, y0), (cx + s * 0.26, y0 - s * 0.33),
+                         int(s * 0.30))
+    pygame.draw.line(desenho, (255, 255, 255, 170),
+                     (cx - s * 0.13, cy + s * 1.05), (cx - s * 0.13, cy - s * 0.30),
+                     max(1, int(s * 0.14)))
+    desenho = pygame.transform.rotate(desenho, -math.degrees(balanco))
+    tela.blit(desenho, desenho.get_rect(center=(detalhe["x"], detalhe["y"])))
+
+
+def desenhar_lua_e_treno(tela, tempo):
+    """Lua crescente discreta e trenózinho cruzando o céu devagar."""
+    mx, my, mr = LARGURA * 0.85, ALTURA * 0.085, min(LARGURA, ALTURA) * 0.045
+    halo = pygame.Surface((int(mr * 6), int(mr * 6)), pygame.SRCALPHA)
+    for i in range(4, 0, -1):
+        pygame.draw.circle(halo, (220, 235, 255, 5 + (4 - i) * 5),
+                           (halo.get_width() / 2, halo.get_height() / 2), mr * 0.75 * i)
+    tela.blit(halo, (mx - halo.get_width() / 2, my - halo.get_height() / 2))
+    pygame.draw.circle(tela, (244, 248, 255), (mx, my), mr)
+    pygame.draw.circle(tela, (3, 9, 20), (mx + mr * 0.45, my - mr * 0.22), mr * 0.86)
+    if tempo <= 8.5:
+        return
+    ciclo = ((tempo - 8.5) % 26) / 26
+    sx = misturar(-LARGURA * 0.18, LARGURA * 1.05, ciclo)
+    sy = ALTURA * 0.13 + math.sin(ciclo * 9) * ALTURA * 0.008
+    u = min(LARGURA, ALTURA) * 0.0016
+    cor = (8, 14, 28)
+
+    def ponto(dx, dy):
+        return (sx + dx * u, sy + dy * u)
+
+    # Trenó, saco de presentes e Papai Noel (silhueta simples)
+    pygame.draw.polygon(tela, cor, [ponto(-46, 14), ponto(30, 14), ponto(54, -2),
+                                    ponto(40, -2), ponto(28, 6), ponto(-38, 6)])
+    pygame.draw.line(tela, cor, ponto(-40, 22), ponto(56, 22), max(2, int(4 * u)))
+    pygame.draw.ellipse(tela, cor, (sx - 41 * u, sy - 19 * u, 34 * u, 30 * u))
+    pygame.draw.circle(tela, cor, ponto(12, -20), 9 * u)
+    pygame.draw.polygon(tela, cor, [ponto(2, -26), ponto(26, -34), ponto(20, -20)])
+    pygame.draw.ellipse(tela, cor, (sx - 6 * u, sy - 14 * u, 28 * u, 24 * u))
+    # Renas na frente, com chifres e perninhas
+    for desloc in (86, 132):
+        pygame.draw.ellipse(tela, cor,
+                            (sx + (desloc - 24) * u, sy - 8 * u, 48 * u, 20 * u))
+        pygame.draw.ellipse(tela, cor,
+                            (sx + (desloc + 14) * u, sy - 17 * u, 20 * u, 14 * u))
+        for a, b in (((desloc + 28, -16), (desloc + 36, -30)),
+                     ((desloc + 36, -30), (desloc + 30, -34)),
+                     ((desloc + 36, -30), (desloc + 42, -34)),
+                     ((desloc - 14, 10), (desloc - 24, 24)),
+                     ((desloc + 14, 10), (desloc + 24, 22))):
+            pygame.draw.line(tela, cor, ponto(*a), ponto(*b), max(2, int(4 * u)))
+    pygame.draw.line(tela, cor, ponto(24, -8), ponto(108, -8), max(2, int(3 * u)))
 
 
 def desenhar_presente(tela, x, y, largura, altura, caixa, fita,
@@ -347,6 +519,8 @@ def desenhar_cena(tela, tempo, pecas, fontes):
         pygame.draw.rect(tela, cor, (estrela["x"], estrela["y"],
                                      estrela["r"], estrela["r"]))
 
+    desenhar_lua_e_treno(tela, tempo)
+
     # Chão de neve
     pygame.draw.ellipse(tela, NEVE,
                         (CENTRO_X - LARGURA * 0.58, ALTURA * 0.753,
@@ -380,18 +554,22 @@ def desenhar_cena(tela, tempo, pecas, fontes):
     for luz in pecas["luzes"]:
         if luz["t"] > progresso_luz:
             continue
-        onda = 0.5 + 0.5 * math.sin(tempo * 4.2 - luz["ordem"] * 0.55)
-        brilho = 0.35 + 0.65 * onda * onda
-        raio = luz["raio"] * (0.85 + 0.35 * brilho)
+        onda = 0.5 + 0.5 * math.sin(tempo * 4.6 - luz["ordem"] * 0.55)
+        respira = 0.5 + 0.5 * math.sin(tempo * 2.3 + luz["fase"])
+        brilho = limitar(0.30 + 0.55 * onda * onda + 0.25 * respira, 0, 1)
+        raio = luz["raio"] * (0.85 + 0.40 * brilho)
+        # Soquetezinho escuro, como luzinha de verdade no fio
+        pygame.draw.rect(tela, (18, 53, 36),
+                         (luz["x"] - raio * 0.34, luz["y"] - raio * 1.45,
+                          raio * 0.68, raio * 0.62))
         # Halo em volta da luzinha (círculos transparentes)
-        halo = pygame.Surface((int(raio * 7), int(raio * 7)), pygame.SRCALPHA)
+        halo = pygame.Surface((int(raio * 8), int(raio * 8)), pygame.SRCALPHA)
         centro = halo.get_width() / 2
-        pygame.draw.circle(halo, (*luz["cor"], int(255 * (0.05 + 0.13 * brilho))),
-                           (centro, centro), raio * 2.3)
-        pygame.draw.circle(halo, (*luz["cor"], int(255 * (0.10 + 0.20 * brilho))),
-                           (centro, centro), raio * 1.55)
-        tela.blit(halo, (luz["x"] - centro, luz["y"] - centro),
-                  special_flags=pygame.BLEND_ADD)
+        pygame.draw.circle(halo, (*luz["cor"], int(255 * (0.04 + 0.10 * brilho))),
+                           (centro, centro), raio * 2.05)
+        pygame.draw.circle(halo, (*luz["cor"], int(255 * (0.08 + 0.16 * brilho))),
+                           (centro, centro), raio * 1.38)
+        tela.blit(halo, (luz["x"] - centro, luz["y"] - centro))
         # Bulbo da luzinha com pontinho branco de brilho
         cor = tuple(int(c * (0.55 + 0.45 * brilho)) for c in luz["cor"])
         pygame.draw.circle(tela, cor, (luz["x"], luz["y"]), raio)
@@ -399,16 +577,14 @@ def desenhar_cena(tela, tempo, pecas, fontes):
                            (luz["x"] - raio * 0.32, luz["y"] - raio * 0.32),
                            max(0.8, raio * 0.34))
 
-    # Enfeites redondos com brilho
+    # Bolinhas penduradas balançando + sininhos e bengalinhas
     for enfeite in pecas["enfeites"]:
-        k = pulo((tempo - enfeite["espera"]) / 0.55)
-        if k <= 0:
-            continue
-        raio = enfeite["raio"] * k * (1 + 0.10 * math.sin(tempo * 2.6 + enfeite["fase"]))
-        pygame.draw.circle(tela, enfeite["cor"], (enfeite["x"], enfeite["y"]), raio)
-        pygame.draw.circle(tela, BRANCO,
-                           (enfeite["x"] - raio * 0.35, enfeite["y"] - raio * 0.35),
-                           max(1, raio * 0.28))
+        desenhar_bolinha(tela, enfeite, tempo)
+    for detalhe in pecas["detalhes"]:
+        if detalhe["tipo"] == "sino":
+            desenhar_sininho(tela, detalhe, tempo)
+        else:
+            desenhar_bengalinha(tela, detalhe, tempo)
 
     # Presentes na base, entrando um a um
     base_presentes = ALTURA * 0.755
@@ -433,12 +609,11 @@ def desenhar_cena(tela, tempo, pecas, fontes):
         y_estrela = TOPO - ALTURA * 0.018
         halo = pygame.Surface((int(raio * 7), int(raio * 7)), pygame.SRCALPHA)
         for i in range(5, 0, -1):
-            pygame.draw.circle(halo, (255, 214, 90, 10 + (5 - i) * 7),
+            pygame.draw.circle(halo, (255, 214, 90, 5 + (5 - i) * 4),
                                (halo.get_width() / 2, halo.get_height() / 2),
                                raio * 0.48 * i)
         tela.blit(halo, (CENTRO_X - halo.get_width() / 2,
-                         y_estrela - halo.get_height() / 2),
-                  special_flags=pygame.BLEND_ADD)
+                         y_estrela - halo.get_height() / 2))
         giro = math.sin(tempo * 0.8) * 0.08
         desenhar_estrela(tela, CENTRO_X, y_estrela, raio, giro, DOURADO)
         desenhar_estrela(tela, CENTRO_X, y_estrela, raio * 0.55, giro, (255, 243, 196))
@@ -450,7 +625,16 @@ def desenhar_cena(tela, tempo, pecas, fontes):
         if floco["y"] > ALTURA + 4:
             floco["y"] = -4
             floco["x"] = random.uniform(0, LARGURA)
-        pygame.draw.circle(tela, BRANCO, (floco["x"], floco["y"]), floco["r"])
+        if floco["estrela"]:
+            r = floco["r"] * 2.1
+            giro = tempo * 0.8 + floco["fase"]
+            for angulo in (giro, giro + math.pi / 2):
+                pygame.draw.line(
+                    tela, BRANCO,
+                    (floco["x"] - math.cos(angulo) * r, floco["y"] - math.sin(angulo) * r),
+                    (floco["x"] + math.cos(angulo) * r, floco["y"] + math.sin(angulo) * r), 2)
+        else:
+            pygame.draw.circle(tela, BRANCO, (floco["x"], floco["y"]), floco["r"])
 
     # Código rolando embaixo
     fonte_codigo, fonte_titulo = fontes
@@ -487,15 +671,17 @@ def criar_pecas():
         "guirlandas": criar_guirlandas(),
         "luzes": criar_pisca_pisca(),
         "enfeites": criar_enfeites(),
+        "detalhes": criar_detalhes(),
         "estrelas_ceu": [{"x": random.uniform(0, LARGURA),
                           "y": random.uniform(0, ALTURA * 0.85),
                           "r": random.uniform(0.6, 1.9),
                           "fase": random.uniform(0, math.tau)} for _ in range(170)],
         "neve": [{"x": random.uniform(0, LARGURA),
                   "y": random.uniform(0, ALTURA),
-                  "r": random.uniform(1, 2.8),
-                  "velocidade": random.uniform(14, 42),
-                  "fase": random.uniform(0, math.tau)} for _ in range(110)],
+                  "r": random.uniform(1, 3.1),
+                  "velocidade": random.uniform(14, 44),
+                  "fase": random.uniform(0, math.tau),
+                  "estrela": i % 5 == 0} for i in range(130)],
     }
 
 
