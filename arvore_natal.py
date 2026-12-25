@@ -4,8 +4,9 @@
 Árvore de Natal em código — versão Python (pygame) 🎄
 
 A mesma animação da página, feita em Python:
-partículas verdes formando a árvore, estrela surgindo só no final
-com poeira dourada se juntando,
+o código embaixo começa junto programando primeiro a estrela-sol
+(ela fica preparada e surge só no final, com poeira dourada),
+partículas verdes formando a árvore,
 presentes com textura e laço, pisca-pisca colorido em sequência,
 bolinhas penduradas balançando, sininhos, bengalinhas doces,
 lua com trenózinho, neve caindo, código rolando embaixo e
@@ -45,18 +46,30 @@ NEVE = (223, 238, 255)
 CORES_LUZ = [(255, 90, 110), (255, 211, 77), (77, 163, 255),
              (94, 224, 138), (255, 159, 67), (199, 125, 255)]
 
-# Linhas de código que rolam embaixo da tela
+# Linhas de código sincronizadas com a animação: começam junto,
+# programando PRIMEIRO a estrela-sol (preparada no início, surgindo
+# só no final), depois árvore, presentes, pisca-pisca e bolinhas.
+# Cada item é (segundo em que a linha começa a ser digitada, texto).
 LINHAS_CODIGO = [
-    "for galho in arvore: acender_luzes()",
-    "estrela.brilhar(intensidade=1.0)",
-    "presentes = [vermelho, azul, verde]",
-    "while natal: nevar(); piscar()",
-    "guirlanda.espiral(voltas=3)",
-    "enfeites.sortear(cores)",
-    'print("Feliz Natal!")',
-    "particulas.juntar(destino=pinheiro)",
-    "neve.cair(devagar=True)",
-    "familia.reunir(); abracar()",
+    (0.00, "def desenhar_estrela_sol():"),
+    (0.55, "    estrela = criar_estrela_sol(raios=12)"),
+    (1.10, "    estrela.preparar_brilho(dourado)"),
+    (1.65, "# estrela pronta: surge no final"),
+    (2.20, "particulas.juntar(destino=pinheiro)"),
+    (3.00, "for galho in arvore: crescer()"),
+    (3.80, "tronco = desenhar_tronco()"),
+    (4.60, "neve.cair(devagar=True)"),
+    (5.60, "presentes = colocar_presentes()"),
+    (6.40, "presentes.enfeitar(lacos=True)"),
+    (7.10, "guirlanda.espiral(voltas=3)"),
+    (7.80, "pisca_pisca.acender_em_onda()"),
+    (8.60, "bolinhas.pendurar(balancando=True)"),
+    (9.40, "sininhos_e_bengalas.colocar()"),
+    (10.40, "estrela.surgir_no_topo()"),
+    (11.20, "estrela.brilhar_como_sol()"),
+    (11.90, 'print("Feliz Natal!")'),
+    (12.80, "while natal: piscar(); nevar()"),
+    (13.80, "familia.reunir(); abracar()"),
 ]
 
 
@@ -109,7 +122,69 @@ def largura_arvore(y):
 
 
 # ------------------------------------------------------------------
-# Criação das pecinhas da cena
+# 1) A ESTRELA PRIMEIRO: programada logo no começo, igual ao código
+#    que rola embaixo da tela. Ela fica preparada desde o início,
+#    mas só surge no topo no final, como toque final.
+# ------------------------------------------------------------------
+def criar_poeira_estrela():
+    """Poeira dourada que só se junta no final, formando a estrela do topo."""
+    centro_y = TOPO - ALTURA * 0.018
+    raio = min(LARGURA, ALTURA) * 0.075
+    vertices = []
+    for i in range(10):
+        r = raio if i % 2 == 0 else raio * 0.45
+        angulo = i * math.pi / 5 - math.pi / 2
+        vertices.append((CENTRO_X + math.cos(angulo) * r,
+                         centro_y + math.sin(angulo) * r))
+
+    def dentro_da_estrela(x, y):
+        dentro = False
+        j = 9
+        for i in range(10):
+            xi, yi = vertices[i]
+            xj, yj = vertices[j]
+            if (yi > y) != (yj > y) and x < (xj - xi) * (y - yi) / (yj - yi) + xi:
+                dentro = not dentro
+            j = i
+        return dentro
+
+    dourados = [(181, 127, 20), (232, 169, 28), DOURADO,
+                (255, 233, 163), (255, 246, 200)]
+    poeira = []
+    tentativas = 0
+    while len(poeira) < 520 and tentativas < 20000:
+        tentativas += 1
+        x = random.uniform(CENTRO_X - raio, CENTRO_X + raio)
+        y = random.uniform(centro_y - raio, centro_y + raio)
+        if not dentro_da_estrela(x, y):
+            continue
+        angulo = random.uniform(0, math.tau)
+        distancia = random.uniform(raio * 1.6, min(LARGURA, ALTURA) * 0.34)
+        poeira.append({
+            "x": x, "y": y,
+            "inicio_x": CENTRO_X + math.cos(angulo) * distancia,
+            "inicio_y": centro_y + math.sin(angulo) * distancia * 0.72
+                        - random.uniform(0, ALTURA * 0.05),
+            "espera": 10.4 + random.uniform(0, 0.75),
+            "tamanho": random.uniform(1.8, 4.0),
+            "cor": random.choice(dourados),
+            "fase": random.uniform(0, math.tau),
+        })
+    return poeira
+
+
+def desenhar_estrela(tela, x, y, raio, giro, cor):
+    """Estrela de 5 pontas."""
+    pontos = []
+    for i in range(10):
+        r = raio if i % 2 == 0 else raio * 0.45
+        angulo = i * math.pi / 5 - math.pi / 2 + giro
+        pontos.append((x + math.cos(angulo) * r, y + math.sin(angulo) * r))
+    pygame.draw.polygon(tela, cor, pontos)
+
+
+# ------------------------------------------------------------------
+# 2) Criação das outras pecinhas da cena
 # ------------------------------------------------------------------
 def criar_particulas():
     """Pontinhos verdes que voam e se juntam formando a árvore."""
@@ -229,64 +304,9 @@ def criar_detalhes():
     return detalhes
 
 
-def criar_poeira_estrela():
-    """Poeira dourada que só se junta no final, formando a estrela do topo."""
-    centro_y = TOPO - ALTURA * 0.018
-    raio = min(LARGURA, ALTURA) * 0.075
-    vertices = []
-    for i in range(10):
-        r = raio if i % 2 == 0 else raio * 0.45
-        angulo = i * math.pi / 5 - math.pi / 2
-        vertices.append((CENTRO_X + math.cos(angulo) * r,
-                         centro_y + math.sin(angulo) * r))
-
-    def dentro_da_estrela(x, y):
-        dentro = False
-        j = 9
-        for i in range(10):
-            xi, yi = vertices[i]
-            xj, yj = vertices[j]
-            if (yi > y) != (yj > y) and x < (xj - xi) * (y - yi) / (yj - yi) + xi:
-                dentro = not dentro
-            j = i
-        return dentro
-
-    dourados = [(181, 127, 20), (232, 169, 28), DOURADO,
-                (255, 233, 163), (255, 246, 200)]
-    poeira = []
-    tentativas = 0
-    while len(poeira) < 520 and tentativas < 20000:
-        tentativas += 1
-        x = random.uniform(CENTRO_X - raio, CENTRO_X + raio)
-        y = random.uniform(centro_y - raio, centro_y + raio)
-        if not dentro_da_estrela(x, y):
-            continue
-        angulo = random.uniform(0, math.tau)
-        distancia = random.uniform(raio * 1.6, min(LARGURA, ALTURA) * 0.34)
-        poeira.append({
-            "x": x, "y": y,
-            "inicio_x": CENTRO_X + math.cos(angulo) * distancia,
-            "inicio_y": centro_y + math.sin(angulo) * distancia * 0.72
-                        - random.uniform(0, ALTURA * 0.05),
-            "espera": 10.4 + random.uniform(0, 0.75),
-            "tamanho": random.uniform(1.8, 4.0),
-            "cor": random.choice(dourados),
-            "fase": random.uniform(0, math.tau),
-        })
-    return poeira
-
-
 # ------------------------------------------------------------------
 # Desenhos
 # ------------------------------------------------------------------
-def desenhar_estrela(tela, x, y, raio, giro, cor):
-    """Estrela de 5 pontas."""
-    pontos = []
-    for i in range(10):
-        r = raio if i % 2 == 0 else raio * 0.45
-        angulo = i * math.pi / 5 - math.pi / 2 + giro
-        pontos.append((x + math.cos(angulo) * r, y + math.sin(angulo) * r))
-    pygame.draw.polygon(tela, cor, pontos)
 
 
 
@@ -773,13 +793,28 @@ def desenhar_cena(tela, tempo, pecas, fontes):
 
     # Código rolando embaixo
     fonte_codigo, fonte_titulo = fontes
-    altura_linha = 23
-    topo_codigo = ALTURA - altura_linha * 3.2
+    altura_linha = 19
+    topo_codigo = ALTURA - altura_linha * 4
+    # Última linha já "digitada" neste segundo da animação.
+    atual = 0
+    while atual + 1 < len(LINHAS_CODIGO) and LINHAS_CODIGO[atual + 1][0] <= tempo:
+        atual += 1
     for i in range(4):
-        indice = int(tempo * 0.55) + i
-        linha = LINHAS_CODIGO[indice % len(LINHAS_CODIGO)]
-        texto = fonte_codigo.render(linha, True, (57, 224, 122))
-        texto.set_alpha(int(255 * (0.16 + 0.10 * i)))
+        indice = atual - 3 + i
+        if indice < 0:
+            continue
+        inicio_linha, linha = LINHAS_CODIGO[indice]
+        digitando = indice == atual and tempo < 13.8
+        if digitando:
+            quantas = max(1, math.ceil(
+                len(linha) * limitar((tempo - inicio_linha) / 0.45, 0, 1)))
+            linha = linha[:quantas]
+            if int(tempo * 3) % 2 == 0:
+                linha += "▌"  # cursor piscando enquanto "programa"
+        cor = (141, 255, 176) if indice == atual else (57, 224, 122)
+        texto = fonte_codigo.render(linha, True, cor)
+        alfa = 0.72 if indice == atual else 0.16 + 0.10 * i
+        texto.set_alpha(int(255 * alfa))
         tela.blit(texto, (14, topo_codigo + i * altura_linha))
 
     # FELIZ NATAL dourado, letra a letra
@@ -802,12 +837,13 @@ def desenhar_cena(tela, tempo, pecas, fontes):
 def criar_pecas():
     """Junta todas as pecinhas da cena num dicionário."""
     return {
+        # A estrela é preparada primeiro; o resto vem depois.
+        "poeira_estrela": criar_poeira_estrela(),
         "particulas": criar_particulas(),
         "guirlandas": criar_guirlandas(),
         "luzes": criar_pisca_pisca(),
         "enfeites": criar_enfeites(),
         "detalhes": criar_detalhes(),
-        "poeira_estrela": criar_poeira_estrela(),
         "estrelas_ceu": [{"x": random.uniform(0, LARGURA),
                           "y": random.uniform(0, ALTURA * 0.85),
                           "r": random.uniform(0.6, 1.9),

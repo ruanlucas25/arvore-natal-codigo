@@ -15,9 +15,11 @@
 <script>
 'use strict';
 // ===== Árvore de Natal em código — versão original =====
-// Linha do tempo: árvore se forma (1-6s) -> presentes (5,5-7,5s)
-// -> guirlandas/pisca-pisca (7-9,5s) -> enfeites (8,5-10,5s)
-// -> estrela surge por último (10,4-12,2s) -> FELIZ NATAL (11,4-13,4s) -> brilho final.
+// Linha do tempo: o código começa junto com a animação programando
+// PRIMEIRO a estrela-sol (0-2s, ela fica preparada) -> árvore se forma
+// (1-6s) -> presentes (5,5-7,5s) -> guirlandas/pisca-pisca (7-9,5s)
+// -> enfeites (8,5-10,5s) -> estrela surge por último (10,4-12,2s)
+// -> FELIZ NATAL (11,4-13,4s) -> brilho final.
 const canvas = document.getElementById('c');
 const ctx = canvas.getContext('2d');
 const reduzido = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -425,17 +427,28 @@ function present(x,y,w,h,box,ribbon,t,phase,pattern,time){
   ctx.restore();
 }
 
+// Código sincronizado com a animação: começa junto, programando
+// primeiro a estrela-sol; ela fica preparada e só surge no final.
 const codeLines=[
-  'for galho in arvore: acender_luzes()',
-  'estrela.brilhar(intensidade=1.0)',
-  'presentes = [vermelho, azul, verde]',
-  'while natal: nevar(); piscar()',
-  'guirlanda.espiral(voltas=3)',
-  'enfeites.sortear(cores)',
-  'print("Feliz Natal!")',
-  'particulas.juntar(destino=pinheiro)',
-  'neve.cair(devagar=True)',
-  'familia.reunir(); abraçar()'
+  [0.00,'def desenhar_estrela_sol():'],
+  [0.55,'    estrela = criar_estrela_sol(raios=12)'],
+  [1.10,'    estrela.preparar_brilho(dourado)'],
+  [1.65,'# estrela pronta: surge no final'],
+  [2.20,'particulas.juntar(destino=pinheiro)'],
+  [3.00,'for galho in arvore: crescer()'],
+  [3.80,'tronco = desenhar_tronco()'],
+  [4.60,'neve.cair(devagar=True)'],
+  [5.60,'presentes = colocar_presentes()'],
+  [6.40,'presentes.enfeitar(lacos=True)'],
+  [7.10,'guirlanda.espiral(voltas=3)'],
+  [7.80,'pisca_pisca.acender_em_onda()'],
+  [8.60,'bolinhas.pendurar(balancando=True)'],
+  [9.40,'sininhos_e_bengalas.colocar()'],
+  [10.40,'estrela.surgir_no_topo()'],
+  [11.20,'estrela.brilhar_como_sol()'],
+  [11.90,'print("Feliz Natal!")'],
+  [12.80,'while natal: piscar(); nevar()'],
+  [13.80,'familia.reunir(); abracar()']
 ];
 
 let start=performance.now(), last=start, pausedAt=0, hidden=false;
@@ -621,12 +634,21 @@ function frame(now){
   ctx.font=`${Math.max(11,u*0.030)}px ui-monospace,Menlo,Consolas,monospace`;
   ctx.textAlign='left';
   const lh=Math.max(15,u*0.042), codeTop=H-lh*3.2;
+  // Última linha já "digitada" neste segundo da animação.
+  let atual=0;
+  while(atual+1<codeLines.length && codeLines[atual+1][0]<=t) atual++;
   for(let i=0;i<4;i++){
-    const idx=Math.floor(t*0.55)+i;
-    const line=codeLines[((idx%codeLines.length)+codeLines.length)%codeLines.length];
-    ctx.globalAlpha=0.16+0.10*i;
-    ctx.fillStyle='#39e07a';
-    ctx.fillText(line,14,codeTop+i*lh);
+    const idx=atual-3+i;
+    if(idx<0) continue;
+    const [inicioLinha,line]=codeLines[idx];
+    const digitando=idx===atual && t<13.8;
+    const visivel=digitando
+      ? line.slice(0,Math.max(1,Math.ceil(line.length*clamp((t-inicioLinha)/0.45,0,1))))
+      : line;
+    const cursor=digitando && Math.floor(t*3)%2===0 ? '▌' : '';
+    ctx.globalAlpha=idx===atual ? 0.72 : 0.16+0.10*i;
+    ctx.fillStyle=idx===atual ? '#8dffb0' : '#39e07a';
+    ctx.fillText(visivel+cursor,14,codeTop+i*lh);
   }
   ctx.globalAlpha=1;
 
